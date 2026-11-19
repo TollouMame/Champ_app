@@ -21,6 +21,13 @@ from sklearn.cluster import KMeans
 from src.zoning import classify_zone, get_thresholds
 
 
+# Une zone de moins de ~12 pixels (0,12 ha) n'est pas exploitable : le nombre de zones demandé
+# est réduit pour les petites parcelles (avant : 6 zones même sur 6 pixels, une par pixel).
+MIN_PIXELS_PER_ZONE = 12
+MIN_CLUSTER_PIXELS = 4          # aucune zone retenue ne contient moins de pixels
+SMALL_RASTER_PIXELS = 5000      # le contrôle de la taille des clusters ne se fait que sur les petits rasters (coût)
+
+
 def segment_zones_kmeans(
     raster: np.ndarray,
     n_zones: int = 6,
@@ -55,9 +62,16 @@ def segment_zones_kmeans(
 
     features = np.column_stack([values, x_norm * spatial_weight, y_norm * spatial_weight])
 
-    n_zones = min(n_zones, len(np.unique(values)))  # évite un crash si trop peu de pixels distincts
-    kmeans = KMeans(n_clusters=n_zones, random_state=random_state, n_init=10)
-    raw_labels = kmeans.fit_predict(features)
+    n_valid = len(values)
+    # pas plus de zones que de valeurs distinctes (évite un crash) ni que la taille de la parcelle le permet
+    n_zones = max(1, min(n_zones, len(np.unique(values)), n_valid // MIN_PIXELS_PER_ZONE))
+    while True:
+        kmeans = KMeans(n_clusters=n_zones, random_state=random_state, n_init=10)
+        raw_labels = kmeans.fit_predict(features)
+        smallest = int(np.bincount(raw_labels, minlength=n_zones).min())
+        if n_zones == 1 or n_valid > SMALL_RASTER_PIXELS or smallest >= MIN_CLUSTER_PIXELS:
+            break
+        n_zones -= 1     # un groupe de quelques pixels n'est pas une zone : on en demande une de moins
 
     label_map = np.full((h, w), -1, dtype=int)
     label_map[valid_mask] = raw_labels

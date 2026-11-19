@@ -54,6 +54,22 @@ def zone_id(row: int, col: int) -> str:
     return f"{_row_letters(row)}{col + 1}"
 
 
+# Une zone n'a de sens que si elle repose sur assez de pixels satellite (1 pixel Sentinel-2 = 10 m = 0,01 ha).
+MIN_ZONE_COVERAGE = 0.25   # part minimale de pixels valides dans une case de la grille
+MIN_ZONE_PIXELS = 3        # nombre minimal de pixels valides dans une case
+MIN_TILE_SIDE_PX = 3       # côté minimal d'une case : pas de case plus petite que 3 x 3 pixels
+
+
+def effective_grid_size(shape: tuple[int, int], n_rows: int, n_cols: int) -> tuple[int, int]:
+    """Réduit la grille demandée si le raster est trop petit pour la porter (parcelle de quelques pixels).
+
+    Avant, une parcelle de 1,4 ha (12 x 12 pixels) était découpée en 96 cases dont la plupart
+    étaient vides ou reposaient sur 1 ou 2 pixels.
+    """
+    height, width = shape
+    return max(1, min(n_rows, height // MIN_TILE_SIDE_PX)), max(1, min(n_cols, width // MIN_TILE_SIDE_PX))
+
+
 def split_into_zones(raster: np.ndarray, n_rows: int, n_cols: int) -> list[dict]:
     """
     Découpe un raster (H, W) en grille de n_rows x n_cols zones et calcule
@@ -78,6 +94,7 @@ def split_into_zones(raster: np.ndarray, n_rows: int, n_cols: int) -> list[dict]
                 "col": c,
                 "mean_value": mean_value,
                 "valid_pixel_ratio": round(valid_ratio, 3),
+                "valid_pixels": int(valid.sum()),
             })
     return zones
 
@@ -99,4 +116,11 @@ def annotate_zones(zones: list[dict], thresholds: dict | None = None) -> list[di
     resolved_thresholds = get_thresholds(thresholds)
     for z in zones:
         z["status"] = classify_zone(z["mean_value"], resolved_thresholds)
+        # Une case recouverte de façon trop partielle (bord de parcelle, nuages) ne repose que sur quelques
+        # pixels : son statut ne serait pas fiable (3 pixels de bordure suffisaient à déclencher une alerte).
+        # Les enregistrements sans information de couverture (anciens, tests) ne sont pas concernés.
+        thin = z.get("valid_pixel_ratio", 1.0) < MIN_ZONE_COVERAGE or z.get("valid_pixels", MIN_ZONE_PIXELS) < MIN_ZONE_PIXELS
+        if thin and z["status"] != "no_data":
+            z["status"] = "no_data"
+            z["low_coverage"] = True
     return zones

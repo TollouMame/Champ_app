@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 
 from src.indices import compute_all_indices
-from src.zoning import split_into_zones, annotate_zones, DEFAULT_THRESHOLDS, get_thresholds
+from src.zoning import split_into_zones, annotate_zones, effective_grid_size, DEFAULT_THRESHOLDS, get_thresholds
 from src.zoning_kmeans import segment_zones_kmeans, stats_for_other_raster, downsample_label_map
 from src.demo_data import generate_synthetic_bands
 
@@ -46,6 +46,7 @@ def run_pipeline(
     """
     resolved_thresholds = get_thresholds(thresholds)  # lève ValueError si seuils invalides
     indices_rasters = compute_all_indices(bands)
+    zoning_adjustment = None   # renseigné si la taille de la parcelle impose moins de zones que demandé
 
     if method == "kmeans":
         label_map, ndvi_zones = segment_zones_kmeans(
@@ -60,13 +61,17 @@ def run_pipeline(
             "area_ratio": z["area_ratio"],
         } for z in ndvi_zones]
         grid_info = {"method": "kmeans", "n_zones": len(ndvi_zones)}
+        if len(ndvi_zones) < n_zones:     # la taille de la parcelle ne permet pas autant de zones
+            zoning_adjustment = {"n_zones_requested": n_zones, "n_zones": len(ndvi_zones)}
         # grille basse résolution pour un rendu visuel côté app mobile
         # (chaque cellule = index dans `merged`, -1 = pas de donnée)
         grid_data = downsample_label_map(label_map, 30, 40)
         label_grid = {"rows": len(grid_data), "cols": len(grid_data[0]), "data": grid_data}
     else:
-        ndvi_zones = annotate_zones(split_into_zones(indices_rasters["ndvi"], n_rows, n_cols), resolved_thresholds)
-        ndre_zones = annotate_zones(split_into_zones(indices_rasters["ndre"], n_rows, n_cols), resolved_thresholds)
+        # grille réduite si le raster est trop petit pour la porter (cases d'au moins 3 x 3 pixels)
+        grid_rows, grid_cols = effective_grid_size(indices_rasters["ndvi"].shape, n_rows, n_cols)
+        ndvi_zones = annotate_zones(split_into_zones(indices_rasters["ndvi"], grid_rows, grid_cols), resolved_thresholds)
+        ndre_zones = annotate_zones(split_into_zones(indices_rasters["ndre"], grid_rows, grid_cols), resolved_thresholds)
         merged = [{
             "id": zv["id"],
             "ndvi": round(zv["mean_value"], 3) if not np.isnan(zv["mean_value"]) else None,
@@ -74,7 +79,9 @@ def run_pipeline(
             "status": zv["status"],
             "valid_pixel_ratio": zv["valid_pixel_ratio"],
         } for zv, zr in zip(ndvi_zones, ndre_zones, strict=True)]
-        grid_info = {"method": "grid", "rows": n_rows, "cols": n_cols}
+        grid_info = {"method": "grid", "rows": grid_rows, "cols": grid_cols}
+        if (grid_rows, grid_cols) != (n_rows, n_cols):
+            zoning_adjustment = {"rows_requested": n_rows, "cols_requested": n_cols, "rows": grid_rows, "cols": grid_cols}
 
     alerts = [z for z in merged if z["status"] == "critical"]
 
@@ -82,6 +89,7 @@ def run_pipeline(
         "thresholds_used": resolved_thresholds,
         "grid": grid_info,
         "zones": merged,
+        "zoning_adjustment": zoning_adjustment,
         "alert_count": len(alerts),
         "alert_zone_ids": [z["id"] for z in alerts],
         "field_mean_ndvi": (

@@ -34,7 +34,7 @@ from src.fields import register_field, list_fields, get_field, FieldError, CROPS
 from src.config import load_environment
 from src.demo_data import generate_synthetic_bands, synthetic_size_for_bbox
 from src.fetch_sentinel import SentinelHubConfigError, fetch_field_bands
-from src.geometry import LOW_QUALITY_PIXEL_RATIO, MIN_VALID_PIXEL_RATIO, prepare_bands
+from src.geometry import LOW_QUALITY_PIXEL_RATIO, MIN_VALID_PIXEL_RATIO, prepare_bands_detailed
 from src.privacy import delete_analysis, delete_field, delete_user_account, export_user_data, pseudonymize_email
 from src.logging_config import setup_logging, get_logger
 from src.main import run_pipeline
@@ -236,7 +236,7 @@ async def add_security_headers(request: Request, call_next):
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("X-Frame-Options", "DENY")
     headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    headers.setdefault("Permissions-Policy", "geolocation=(self), camera=(), microphone=(), payment=()")
+    headers.setdefault("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
     if not is_development_environment():
         headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     # la CSP ne vise que les pages ; la documentation Swagger (dev) charge ses scripts depuis un CDN
@@ -607,7 +607,7 @@ def api_create_analysis(
     try:
         # ne garde que l'intérieur du contour réel de la parcelle (et mesure la
         # part de pixels exploitables : hors contour, hors nuages)
-        bands, valid_ratio = prepare_bands(bands, field_bbox, field.get("polygon"))
+        bands, valid_ratio, buffer_info = prepare_bands_detailed(bands, field_bbox, field.get("polygon"))
     except ValueError as exc:
         _raise_api_error(422, "analysis_error", str(exc))
     if valid_ratio < MIN_VALID_PIXEL_RATIO:
@@ -641,6 +641,7 @@ def api_create_analysis(
         "valid_pixel_ratio": round(valid_ratio, 3),
         "polygon_applied": bool(field.get("polygon")),
         "low_quality": valid_ratio < LOW_QUALITY_PIXEL_RATIO,
+        **buffer_info,
     }
     logger.info(
         "analyse créée",

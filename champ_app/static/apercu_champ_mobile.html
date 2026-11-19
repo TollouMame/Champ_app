@@ -264,6 +264,17 @@
     background: var(--surface-raised); color: var(--sage); vertical-align:middle;
   }
   .alert-tag.done{ color: var(--healthy); }
+  [hidden]{ display:none !important; }
+  .load-error{
+    display:none; flex-direction:column; justify-content:center; align-items:center; text-align:center;
+    gap:14px; padding:40px 28px; flex:1;
+  }
+  .load-error h2{ margin:0; font-size:22px; letter-spacing:.01em; }
+  .load-error p{ margin:0; font-size:14px; line-height:1.5; color: var(--sage); max-width:300px; }
+  .load-error-actions{ display:flex; flex-direction:column; gap:10px; width:100%; max-width:300px; margin-top:6px; }
+  .load-error-actions .big-action{ text-align:center; text-decoration:none; display:block; }
+  body.has-load-error .phone > :not(#load-error){ display:none !important; }
+  body.has-load-error .load-error{ display:flex; }
   .alert-more{ font-size:11px; color: var(--sage); text-align:center; margin-top:4px; }
   .empty-state{
     padding:22px 16px; text-align:center; font-size:13px; line-height:1.5;
@@ -315,8 +326,13 @@
 </head>
 <body>
 <div class="phone">
+  <div class="load-error" id="load-error" role="alert">
+    <h2 id="load-error-title"></h2>
+    <p id="load-error-text"></p>
+    <div class="load-error-actions" id="load-error-actions"></div>
+  </div>
 
-  <div class="offline-banner" id="offline-banner">HORS CONNEXION — DONNÉES DU 04/07 (CACHE LOCAL)</div>
+  <div class="offline-banner" id="offline-banner" hidden>HORS CONNEXION — DONNÉES DU 04/07 (CACHE LOCAL)</div>
 
   <div class="topbar">
     <div>
@@ -326,7 +342,7 @@
     </div>
     <div class="topbar-actions">
       <button class="sync-btn analysis-btn" id="refresh-analysis">Actualiser l'analyse</button>
-      <button class="sync-btn" id="offline-toggle">Simuler hors-ligne</button>
+      <button class="sync-btn" id="offline-toggle" hidden>Simuler hors-ligne</button>
     </div>
   </div>
 
@@ -450,6 +466,7 @@ let treatedZones = new Set();     // ids des zones déjà marquées traitées po
 const TREAT_LABEL = 'Marquer cette zone comme traitée';
 let isBlobMap = false;
 let dataSource = 'demo';
+let zoningAdjustment = null;   // result.zoning_adjustment : la taille de la parcelle a réduit le nombre de zones
 let dataQuality = null;     // result.data_quality de l'analyse affichée (ratio de pixels exploitables)
 let analysisDate = null;   // date de l'analyse affichée (JJ/MM/AAAA), null en mode démo local
 
@@ -488,6 +505,7 @@ function useAnalysis(analysis){
   dataSource = analysis.source;
   analysisDate = formatAnalysisDate(analysis.created_at);
   dataQuality = data.data_quality || null;
+  zoningAdjustment = data.zoning_adjustment || null;
   const cr = Math.floor(labelGrid.rows/2), cc = Math.floor(labelGrid.cols/2);
   const idx = labelGrid.data[cr][cc];
   currentCell = idx >= 0 ? zones[idx] : zones.find(z => z.ndvi != null);
@@ -501,6 +519,7 @@ function useDemoData(){
   dataSource = 'demo';
   analysisDate = null;
   dataQuality = null;
+  zoningAdjustment = null;
   currentAnalysisId = null;
   currentCell = cells.find(c => c.x===3 && c.y===3) || cells[0];
 }
@@ -518,44 +537,88 @@ function updateSourceBadge(){
 
   const qualityBanner = document.getElementById('quality-banner');
   if(qualityBanner){
-    const lowQuality = !!(dataQuality && dataQuality.low_quality);
-    qualityBanner.textContent = lowQuality
-      ? 'Image partiellement masquée (nuages, ombres) : seulement ' + Math.round(dataQuality.valid_pixel_ratio * 100)
-        + ' % de la parcelle est visible. Les zones affichées peuvent être peu représentatives.'
-      : '';
-    qualityBanner.classList.toggle('show', lowQuality);
+    const notes = [];
+    if(dataQuality && dataQuality.low_quality){
+      notes.push('Image partiellement masquée (nuages, ombres) : seulement ' + Math.round(dataQuality.valid_pixel_ratio * 100)
+        + ' % de la parcelle est visible. Les zones affichées peuvent être peu représentatives.');
+    }
+    if(zoningAdjustment && zoningAdjustment.n_zones_requested){
+      notes.push('Petite parcelle : découpée en ' + zoningAdjustment.n_zones + ' zone(s) au lieu de '
+        + zoningAdjustment.n_zones_requested + ' (une zone doit couvrir au moins 12 pixels satellite).');
+    }
+    qualityBanner.textContent = notes.join(' ');
+    qualityBanner.classList.toggle('show', notes.length > 0);
   }
 }
 
+class LoadError extends Error {
+  constructor(kind, message){ super(message); this.kind = kind; }
+}
+
+function showLoadError(kind, message){
+  // Avant, toute erreur (jeton absent, session expirée, champ supprimé, serveur coupé) affichait en silence
+  // un FAUX champ de démonstration (« Parcelle Nord · Blé tendre · 12.4 ha ») sous l'adresse d'un vrai champ.
+  const content = {
+    login:    ['Connexion nécessaire', 'Connectez-vous pour afficher ce champ.', [['Se connecter', 'onboarding_mobile.html']]],
+    session:  ['Session expirée', "Votre session n'est plus valide. Reconnectez-vous pour afficher ce champ.", [['Se reconnecter', 'onboarding_mobile.html']]],
+    notfound: ['Champ introuvable', "Ce champ n'existe pas ou a été supprimé.", [['Voir mes champs', 'onboarding_mobile.html']]],
+    server:   ['Le serveur a rencontré un problème', message || 'Réessayez dans un instant.', [['Réessayer', null]]],
+    network:  ['Serveur injoignable', 'Vérifiez votre connexion puis réessayez.', [['Réessayer', null]]],
+  }[kind] || ['Erreur', message || 'Une erreur est survenue.', [['Réessayer', null]]];
+  document.getElementById('load-error-title').textContent = content[0];
+  document.getElementById('load-error-text').textContent = content[1];
+  const actions = document.getElementById('load-error-actions');
+  actions.innerHTML = '';
+  content[2].forEach(([label, href]) => {
+    const action = document.createElement(href ? 'a' : 'button');
+    action.className = 'big-action';
+    action.textContent = label;
+    if(href){ action.href = href; } else { action.addEventListener('click', () => location.reload()); }
+    actions.appendChild(action);
+  });
+  document.body.classList.add('has-load-error');
+}
+
 async function loadFieldData(){
-  if(FIELD_ID && TOKEN){
-    try{
-      const [fieldRes, analysesRes] = await Promise.all([
-        fetch(`${API_BASE}/fields/${FIELD_ID}`, { headers: { 'Authorization': 'Bearer ' + TOKEN } }),
-        fetch(`${API_BASE}/fields/${FIELD_ID}/analyses`, { headers: { 'Authorization': 'Bearer ' + TOKEN } })
-      ]);
-      if(!fieldRes.ok || !analysesRes.ok) throw new Error('API a répondu ' + (fieldRes.ok ? analysesRes.status : fieldRes.status));
-      const field = await fieldRes.json();
-      const analyses = await analysesRes.json();
-      document.querySelector('.field-title').textContent = field.name;
-      document.querySelector('.field-sub').textContent = `${field.crop} · ${field.area_ha} ha`;
-      document.getElementById('pos-crop').textContent = field.crop;   // avant : un texte de culture écrit en dur
-
-      const latestMapAnalysis = analyses.find(analysis => analysis.result && analysis.result.label_grid);
-      if(latestMapAnalysis){
-        useAnalysis(latestMapAnalysis);
-      } else {
-        useDemoData();
-      }
-    } catch(err){
-      console.warn('API injoignable ou historique incomplet, repli en mode démo :', err.message);
-      useDemoData();
-    }
-  } else {
+  // Sans champ dans l'adresse : ouverture volontaire de la démonstration (explicitement étiquetée).
+  if(!FIELD_ID){
     useDemoData();
+    updateSourceBadge();
+    return true;
   }
+  if(!TOKEN){
+    showLoadError('login');
+    return false;
+  }
+  try{
+    const headers = { 'Authorization': 'Bearer ' + TOKEN };
+    const [fieldRes, analysesRes] = await Promise.all([
+      fetch(`${API_BASE}/fields/${FIELD_ID}`, { headers }),
+      fetch(`${API_BASE}/fields/${FIELD_ID}/analyses`, { headers })
+    ]);
+    if(fieldRes.status === 401 || analysesRes.status === 401) throw new LoadError('session');
+    if(fieldRes.status === 404) throw new LoadError('notfound');
+    if(!fieldRes.ok) throw new LoadError('server', await describeApiError(fieldRes));
+    if(!analysesRes.ok) throw new LoadError('server', await describeApiError(analysesRes));
+    const field = await fieldRes.json();
+    const analyses = await analysesRes.json();
+    document.querySelector('.field-title').textContent = field.name;
+    document.querySelector('.field-sub').textContent = `${field.crop} · ${field.area_ha} ha`;
+    document.getElementById('pos-crop').textContent = field.crop;
 
+    const latestMapAnalysis = analyses.find(analysis => analysis.result && analysis.result.label_grid);
+    if(latestMapAnalysis){
+      useAnalysis(latestMapAnalysis);
+    } else {
+      useDemoData();   // champ réel mais aucune analyse enregistrée : démonstration, étiquetée comme telle
+    }
+  } catch(err){
+    console.warn('Chargement du champ impossible :', err.message);
+    showLoadError(err instanceof LoadError ? err.kind : 'network', err.message);
+    return false;
+  }
   updateSourceBadge();
+  return true;
 }
 
 async function refreshAnalysis(){
@@ -823,7 +886,8 @@ function renderAlerts(){
   }
 }
 
-loadFieldData().then(async ()=>{
+loadFieldData().then(async (loaded)=>{
+  if(!loaded) return;
   renderPosition();
   renderMap();
   renderAlerts();
@@ -845,6 +909,9 @@ document.querySelectorAll('.nav-btn').forEach(btn=>{
 // ---- offline toggle ----
 const offlineBanner = document.getElementById('offline-banner');
 const offlineToggle = document.getElementById('offline-toggle');
+// Outil de développement : il affiche une bannière avec de FAUSSES données (« du 04/07 »). Il n'est
+// disponible qu'avec ?debug dans l'adresse, plus pour les utilisateurs.
+if(new URLSearchParams(location.search).has('debug')){ offlineToggle.hidden = false; offlineBanner.hidden = false; }
 let offline = false;
 offlineToggle.addEventListener('click', ()=>{
   offline = !offline;

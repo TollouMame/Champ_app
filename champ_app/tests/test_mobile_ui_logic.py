@@ -29,6 +29,7 @@ def _run(scenario: dict) -> dict:
 let dataSource = {json.dumps(scenario.get('source', 'demo'))};
 let analysisDate = {json.dumps(scenario.get('date'))};
 let dataQuality = {json.dumps(scenario.get('quality'))};
+let zoningAdjustment = {json.dumps(scenario.get('zoning'))};
 const els = {{
   'source-badge': {{ textContent: '', className: '' }},
   'demo-banner': {{ shown: null, classList: {{ toggle(_, v) {{ els['demo-banner'].shown = v; }} }} }},
@@ -83,3 +84,15 @@ def test_analysis_date_formatting():
     out = _run({})
     assert out["date"] == "03/11/2026"
     assert out["badDate"] is None and out["noDate"] is None
+
+
+def test_small_field_note_explains_why_there_are_fewer_zones():
+    out = _run({"source": "synthetic", "zoning": {"n_zones_requested": 6, "n_zones": 2}})
+    assert out["qualityShown"] is True
+    assert "2 zone(s) au lieu de 6" in out["quality"] and "12 pixels" in out["quality"]
+    assert _run({"source": "synthetic"})["qualityShown"] is False          # aucun ajustement : pas de note
+
+
+def test_cloud_and_small_field_notes_are_combined():
+    out = _run({"source": "sentinel", "quality": {"low_quality": True, "valid_pixel_ratio": 0.5}, "zoning": {"n_zones_requested": 6, "n_zones": 3}})
+    assert "50 %" in out["quality"] and "3 zone(s) au lieu de 6" in out["quality"]

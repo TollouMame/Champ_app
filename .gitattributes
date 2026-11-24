@@ -1,0 +1,6 @@
+# Les bibliothèques tierces hébergées (Leaflet...) doivent rester identiques, octet pour octet, à celles
+# du paquet npm dont l'empreinte est vérifiée (voir champ_app/static/vendor/README.md). Sans cela, Git sur
+# Windows convertit les fins de ligne (LF -> CRLF) et le fichier ne correspond plus à l'original.
+champ_app/static/vendor/** -text
+*.png binary
+*.svg -text

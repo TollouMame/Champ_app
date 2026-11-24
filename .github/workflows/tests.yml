@@ -6,7 +6,8 @@ on:
   pull_request:
 
 jobs:
-  pytest:
+  # Environnement de référence : Python 3.12 avec les versions EXACTES de requirements.lock.
+  tests:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -17,6 +18,42 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: champ_app/requirements.txt
-      - run: pip install -r requirements.txt pytest
+          cache-dependency-path: |
+            champ_app/requirements.lock
+            champ_app/requirements-dev.txt
+      - run: pip install -r requirements.lock -r requirements-dev.txt
+      - run: ruff check --select E9,F,B src
+      - run: bandit -q -r src -ll
       - run: python -m pytest tests -q
+
+  # Compatibilité : Python 3.10 (le minimum visé) avec des dépendances NON épinglées. Non bloquant :
+  # le code n'a été validé que sur 3.12, ce job dit si 3.10 fonctionne réellement.
+  python310:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: champ_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -r requirements.txt pytest scipy
+      - run: python -m pytest tests -q
+
+  # Vulnérabilités connues des dépendances. Non bloquant : une nouvelle faille publiée n'est pas
+  # une erreur de votre code, mais doit apparaître ici.
+  audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: champ_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.lock

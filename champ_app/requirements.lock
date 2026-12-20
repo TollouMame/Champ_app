@@ -1,0 +1,71 @@
+# Dépendances d'EXÉCUTION épinglées : les versions exactes avec lesquelles l'application et ses tests ont été validés.
+# Généré avec Python 3.12.3 (2026-11-22) dans un environnement vierge :
+#     pip install -r requirements.txt && pip freeze
+# Pour une installation reproductible :   pip install -r requirements.lock
+# Pour mettre à jour : recréer un environnement vierge, installer requirements.txt, relancer les tests, régénérer ce fichier.
+# (requirements.txt garde les dépendances directes non épinglées : c'est la liste de ce dont l'application a besoin.)
+aenum==3.1.17
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.10.23
+charset-normalizer==3.5.2
+click==8.5.1
+cloudpickle==3.1.3
+contourpy==1.4.0
+cycler==0.12.1
+dataclasses-json==0.6.7
+Deprecated==3.0.1
+dnspython==2.9.2
+email-validator==2.4.0
+fastapi==0.165.0
+fonttools==4.68.0
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.28.1
+idna==3.20
+joblib==1.6.0
+kiwisolver==1.5.1
+limits==5.8.0
+marshmallow==3.26.2
+matplotlib==3.11.2
+mypy_extensions==1.2.0
+narwhals==2.29.0
+numpy==2.5.5
+oauthlib==4.0.1
+opentelemetry-api==1.45.2
+packaging==26.3
+pillow==13.0.0
+pydantic==2.14.3
+pydantic_core==2.50.4
+PyJWT==2.15.1
+pyparsing==3.3.3
+pyproj==3.8.0
+python-dateutil==4.0.0
+python-dotenv==1.2.4
+PyYAML==6.0.3
+requests==2.34.2
+requests-oauthlib==2.0.0
+scikit-learn==1.9.1
+scipy==1.18.1
+sentinelhub==3.12.1
+shapely==2.2.0
+slowapi==0.1.10
+starlette==1.10.0
+threadpoolctl==3.8.0
+tifffile==2026.11.16
+tomli==2.5.0
+tomli_w==1.2.0
+tqdm==4.70.1
+typing-inspect==0.9.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+utm==0.9.0
+uvicorn==0.54.0
+uvloop==0.23.0
+watchfiles==1.3.0
+websockets==17.4
+wrapt==2.5.2

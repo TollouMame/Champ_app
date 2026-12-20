@@ -56,9 +56,19 @@ generate_icons.py      → régénère les icônes de static/ si besoin
 
 ## Installation
 
+Python **3.10 ou plus récent** est requis (validé sur 3.12 ; la CI vérifie aussi 3.10 sans bloquer).
+
 ```bash
-pip install -r requirements.txt
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.lock            # versions EXACTES validées : installation reproductible
+# pip install -r requirements.txt           # alternative : versions les plus récentes (peut casser un jour)
+pip install -r requirements-dev.txt         # outils de test (pytest, ruff, bandit...), seulement pour développer
 ```
+
+`requirements.txt` liste ce dont l'application a besoin ; `requirements.lock` fige les versions
+(dépendances indirectes comprises) avec lesquelles tout a été testé. Pour le mettre à jour : recréer un
+environnement vierge, installer `requirements.txt`, relancer les tests, puis régénérer le fichier
+(la commande est rappelée en tête de `requirements.lock`).
 
 Configuration locale minimale :
 
@@ -66,7 +76,7 @@ Configuration locale minimale :
 cp .env.example .env    # contient ENV=development (secret JWT de dev autorisé)
 ```
 
-Lancer les tests : `python -m pytest tests`
+Lancer les tests : `python -m pytest tests` (certains exécutent du JavaScript et nécessitent Node.js >= 18 ; sinon ils sont ignorés)
 
 ## Utilisation
 
@@ -234,6 +244,17 @@ majeure tant que le cœur métier n'est pas pleinement stabilisé.
   Sentinel-2 L2A (seules les classes 4 « végétation » et 5 « sol nu » sont
   gardées). `dataMask` seul ne détecte pas les nuages. ⚠️ Non testé contre le vrai
   service : à valider sur des images réelles.
+- Le **nombre de zones s'adapte à la taille de la parcelle** : au moins 12 pixels par zone en k-means, cases
+  d'au moins 3 x 3 pixels pour la grille (avant : 6 zones sur 6 pixels). Quand la taille impose moins que
+  demandé, `result.zoning_adjustment` le dit et l'écran l'affiche (« Petite parcelle : découpée en N zones »).
+- Une case de grille recouverte à moins de **25 %** ou par moins de **3 pixels** est classée « sans donnée » :
+  quelques pixels de bordure ne déclenchent plus d'alerte.
+- Une **bande de 10 m le long du contour est exclue** (1 pixel à 10 m de résolution) : les pixels de bord, à
+  cheval sur un chemin ou un voisin, ont un NDVI bas qui n'est pas celui de la culture. Ignorée pour les
+  parcelles trop petites pour se le permettre (`data_quality.edge_buffer_applied`). Valeur prudente, **à valider**
+  sur vos images réelles (`EDGE_BUFFER_M` dans `src/geometry.py`).
+- Sentinel Hub : 40 s d'attente et 2 tentatives par défaut (`SH_TIMEOUT_SECONDS`, `SH_MAX_ATTEMPTS`) ; la
+  bibliothèque attendrait sinon 120 s x 4, soit plus de 8 minutes avec une requête HTTP bloquée.
 - Chaque analyse contient `result.data_quality` (`valid_pixel_ratio`,
   `low_quality`). Sous 60 % de pixels exploitables l'analyse est signalée comme peu
   fiable ; sous 20 % elle est refusée (422).

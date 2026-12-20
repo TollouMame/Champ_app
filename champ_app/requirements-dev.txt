@@ -1,0 +1,8 @@
+# Outils de développement et de test (à installer en plus de requirements.lock).
+#     pip install -r requirements.lock -r requirements-dev.txt
+# Certains tests exécutent du JavaScript : installer Node.js (>= 18) pour les lancer ; sinon ils sont ignorés.
+bandit==1.9.4
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.5
+pip-audit==2.10.1

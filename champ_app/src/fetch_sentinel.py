@@ -64,6 +64,10 @@ class SentinelHubConfigError(RuntimeError):
 def build_config() -> SHConfig:
     """Construit la config Sentinel Hub à partir des variables d'environnement."""
     config = SHConfig()
+    # Valeurs par défaut de la bibliothèque : 120 s d'attente x 4 tentatives, soit plus de 8 minutes pendant
+    # lesquelles une requête HTTP de l'application reste bloquée si Sentinel Hub ne répond pas.
+    config.download_timeout_seconds = float(os.environ.get("SH_TIMEOUT_SECONDS", 40))
+    config.max_download_attempts = int(os.environ.get("SH_MAX_ATTEMPTS", 2))
     config.sh_client_id = os.environ.get("SH_CLIENT_ID", "").strip()
     config.sh_client_secret = os.environ.get("SH_CLIENT_SECRET", "").strip()
     if not config.sh_client_id or not config.sh_client_secret:
